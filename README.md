@@ -1,72 +1,56 @@
 # Trail Analyzer
 
-A **data ingestion and analytics pipeline** for trail and gear review data.  
-This project integrates trail geometries (via Overpass API + Open-Meteo weather) and Reddit gear reviews (via PRAW/transformers sentiment analysis) into a **Databricks Lakehouse** (Delta tables).
+A **data ingestion and analytics pipeline** for trail, weather, and gear review data.  
+This project integrates trail geometries (via OpenStreetMap Overpass API + Open-Meteo weather) and Reddit gear reviews (via PRAW + HuggingFace sentiment analysis) into **PostgreSQL** (e.g., Supabase).
 
 ---
 
-## 📌 Features
+## Features
 
-- **Trail ingestion**  
-  - Queries hiking trails and peaks from [OpenStreetMap](https://www.openstreetmap.org/) via Overpass API  
-  - Deduplicates trail segments by name  
-  - Fetches weather features per trail centroid from [Open-Meteo](https://open-meteo.com/)  
-  - Stores results in `trails_lakehouse.trail.trail_weather`
+- **Trail & weather ingestion** ([`ingestion/trails_api.py`](ingestion/trails_api.py))
+  - Queries hiking trails from [OpenStreetMap](https://www.openstreetmap.org/) via Overpass API
+  - Deduplicates trail segments by name
+  - Fetches daily weather features per trail centroid from [Open-Meteo](https://open-meteo.com/)
+  - Upserts results into `trails` and `trail_weather`
 
-- **Gear review ingestion**  
-  - Scrapes hiking/backpacking Reddit communities (`hikinggear`, `backpacking`, etc.)  
-  - Extracts gear mentions, context windows, and associated seasons/conditions  
-  - Runs sentiment analysis via HuggingFace `cardiffnlp/twitter-roberta-base-sentiment-latest`  
-  - Stores results in `trails_lakehouse.gear.gear_reviews`
-
-- **Databricks integration**  
-  - Credentials securely retrieved from Databricks Secrets (`trailanalyzer-dev`)  
-  - Writes to Delta tables for downstream analysis and Power BI visualization
-
-## ⚙️ Setup
-
-### 1. Requirements
-- Python 3.10+  
-- **Libraries:**
-    - pandas
-    - geopandas
-    - shapely
-    - praw
-    - asyncpraw
-    - transformers
-    - torch
-    - requests
-    - requests_cache
-    - openmeteo-requests
-    - retry-requests
-    - databricks-sql-connector
- 
-- A cluster or SQL warehouse  
-- A secret scope named `trailanalyzer-dev`
+- **Gear review ingestion** ([`ingestion/gear_review_api.py`](ingestion/gear_review_api.py))
+  - Scrapes hiking/backpacking Reddit communities (`hikinggear`, `CampingGear`, `hiking`, `backpacking`, `Campingandhiking`)
+  - Extracts gear mentions, context windows, and associated seasons/conditions
+  - Runs sentiment analysis via HuggingFace `cardiffnlp/twitter-roberta-base-sentiment-latest`
+  - Upserts deduplicated results into `gear_reviews`
 
 ---
 
-### 2. Databricks Secrets
-Add the following keys to your **Databricks secret scope** (`trailanalyzer-dev`):
+## Setup
 
-- `DB_SERVER_HOSTNAME`  
-- `DB_HTTP_PATH`  
-- `DB_TOKEN`  
-- `REDDIT_CLIENT_ID`  
-- `REDDIT_SECRET`  
-- `REDDIT_USER_AGENT`
+### 1. Install Dependencies
+```bash
+python -m venv .venv
+source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
 
----
+### 2. Configure Environment Variables
+Copy `.env.example` to `.env` and fill in your credentials:
+```bash
+cp .env.example .env
+```
+- `DATABASE_URL`: Your PostgreSQL connection string (e.g., Supabase **Session pooler** URI)
+- `REDDIT_CLIENT_ID`, `REDDIT_SECRET`, `REDDIT_USER_AGENT`: Required only when ingesting Reddit gear reviews
 
 ### 3. Initialize Database Schema
-Run the schema initializer:
-
 ```bash
 python data/init_db.py
 ```
 
-### 4. Create Databrick Notebook
- 1) Create a notebook inside the 'data' directory and copy the data_import.py into it
- 2) Run the notebook
- 
- 
+### 4. Run Data Ingestion
+```bash
+# Run both trails + gear reviews
+python data/data_import.py
+
+# Or run trails + weather only (skips Reddit & HuggingFace model load)
+python data/data_import.py --trails-only
+
+# Or run gear reviews only
+python data/data_import.py --gear-only
+```

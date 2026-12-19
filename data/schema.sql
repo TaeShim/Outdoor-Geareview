@@ -1,39 +1,58 @@
-CREATE CATALOG IF NOT EXISTS trails_lakehouse;
-USE CATALOG trails_lakehouse;
+-- Trail Analyzer PostgreSQL Schema
 
-CREATE SCHEMA IF NOT EXISTS gear;
-CREATE SCHEMA IF NOT EXISTS trail;
-
-CREATE TABLE IF NOT EXISTS gear.gear_reviews (
-    subreddit STRING,
-    sub_name STRING,
-    sub_link STRING,
-    comment_created TIMESTAMP,
-    comment_body STRING,
-    weather_season STRING,
-    gear_type STRING,
-    gear_brand STRING,
-    brand_context STRING,
-    sent_label STRING,
-    sent_score FLOAT
+CREATE TABLE IF NOT EXISTS trails (
+    id SERIAL PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    surface TEXT,
+    trail_visibility TEXT,
+    sac_scale TEXT,
+    centroid_lat DOUBLE PRECISION,
+    centroid_lon DOUBLE PRECISION,
+    geometry_wkt TEXT,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS trail.trail_weather (
-    name STRING,
-    surface STRING,
-    trail_visibility STRING,
-    sac_scale STRING,
-    weather_date DATE,
-    temperature_2m_max DOUBLE,
-    temperature_2m_min DOUBLE,
-    wind_speed_10m_max DOUBLE,
-    sunrise TIMESTAMP,
-    sunset TIMESTAMP,
-    uv_index_max DOUBLE,
-    rain_sum DOUBLE,
-    showers_sum DOUBLE,
-    snowfall_sum DOUBLE,
-    precipitation_sum DOUBLE,
-    precipitation_probability_max DOUBLE,
-    geometry STRING
-)
+CREATE TABLE IF NOT EXISTS trail_weather (
+    id SERIAL PRIMARY KEY,
+    trail_id INTEGER NOT NULL REFERENCES trails(id) ON DELETE CASCADE,
+    weather_date DATE NOT NULL,
+    temperature_2m_max DOUBLE PRECISION,
+    temperature_2m_min DOUBLE PRECISION,
+    wind_speed_10m_max DOUBLE PRECISION,
+    sunrise TIMESTAMPTZ,
+    sunset TIMESTAMPTZ,
+    uv_index_max DOUBLE PRECISION,
+    rain_sum DOUBLE PRECISION,
+    showers_sum DOUBLE PRECISION,
+    snowfall_sum DOUBLE PRECISION,
+    precipitation_sum DOUBLE PRECISION,
+    precipitation_probability_max DOUBLE PRECISION,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (trail_id, weather_date)
+);
+
+CREATE TABLE IF NOT EXISTS gear_reviews (
+    id SERIAL PRIMARY KEY,
+    review_hash TEXT NOT NULL UNIQUE,
+    subreddit TEXT NOT NULL,
+    sub_name TEXT,
+    sub_link TEXT,
+    comment_created TIMESTAMPTZ,
+    comment_body TEXT,
+    weather_season TEXT,
+    gear_type TEXT,
+    gear_brand TEXT NOT NULL,
+    brand_context TEXT NOT NULL,
+    sent_label TEXT,
+    sent_score REAL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_trail_weather_date
+    ON trail_weather (weather_date);
+
+CREATE INDEX IF NOT EXISTS idx_gear_reviews_brand
+    ON gear_reviews (gear_brand);
+
+CREATE INDEX IF NOT EXISTS idx_gear_reviews_type_season
+    ON gear_reviews (gear_type, weather_season);

@@ -1,12 +1,9 @@
-# Core data science packages (with versions for stability)
-numpy>=1.24.0
+# Core data packages
 pandas>=2.0.0
-matplotlib>=3.7.0
-datetime>=5.5
 
 # Geospatial packages
 geopandas>=0.13.0
-osmnx>=1.6.0
+shapely>=2.0.0
 
 # API and web requests
 requests>=2.31.0
@@ -19,11 +16,10 @@ praw>=7.7.0
 
 # Environment and configuration
 python-dotenv>=1.0.0
-dotenv>=1.0.0
 
-# ML and NLP (lighter alternatives for Databricks)
+# ML and NLP
 transformers>=4.30.0
-torch>=2.0.0  
+torch>=2.0.0
 
-# Databricks
-databricks-sql-connector>=3.0.0
+# Database (PostgreSQL / Supabase)
+psycopg[binary]>=3.2.0

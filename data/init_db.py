@@ -1,54 +1,35 @@
 import os
-from databricks import sql
+from pathlib import Path
+import psycopg
 from dotenv import load_dotenv
 
-def run_sql_file(path, cursor):
-    """
-    Read a .sql file containing one or more SQL statements separated by ';'
-    and execute them sequentially using the provided Databricks SQL cursor.
+SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 
-    Notes:
-      - This uses a very simple splitter on ';'. It will treat any semicolon
-        as a statement terminator (so avoid semicolons inside strings).
-      - Errors are caught and printed per-statement so one bad statement
-        doesn't stop the rest from running.
-    """
-    with open(path, 'r') as f:
-        sql_file = f.read()
 
-    # Split on ';', strip whitespace, and drop empty fragments
-    queries = [q.strip() for q in sql_file.split(';') if q.strip()]
-    
-    # Execute each statement individually
-    for query in queries:
-        try:
-            cursor.execute(query)
-        except Exception as e:
-            # Log (but don't re-raise) so the rest of the file still runs
-            print(f"Error executing query: {e}")
+def run_sql_file(path: Path, conn: psycopg.Connection) -> None:
+    """Read a .sql file and execute it against the PostgreSQL connection."""
+    sql_text = path.read_text(encoding="utf-8")
+    with conn.cursor() as cursor:
+        cursor.execute(sql_text)
 
-def main():
-    """
-    Load Databricks SQL connection details from environment variables,
-    open a connection, and run all statements in 'schema.sql'.
 
-    Expected environment variables:
-      - DB_SERVER_HOSTNAME : your Databricks SQL Warehouse host
-      - DB_HTTP_PATH       : the HTTP path for the Warehouse/endpoint
-      - DB_TOKEN           : a Personal Access Token or service token
+def main() -> None:
     """
-    # Load variables from a local .env file if present
+    Load DATABASE_URL from environment variables (or .env), connect to PostgreSQL,
+    and initialize the schema defined in schema.sql.
+    """
     load_dotenv()
 
-    DB_HOST = os.getenv('DB_SERVER_HOSTNAME')
-    DB_HTTP = os.getenv('DB_HTTP_PATH')
-    DB_TOKEN = os.getenv('DB_TOKEN')
-    
-    # Create a Databricks SQL connection and run the schema file
-    with sql.connect(server_hostname=DB_HOST, access_token=DB_TOKEN, http_path=DB_HTTP) as conn:
-        with conn.cursor() as cursor:
-            run_sql_file('data/schema.sql', cursor)
-            print("Database initialized successfully")
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        raise RuntimeError(
+            "DATABASE_URL is not set. Add it to your .env file (see .env.example)."
+        )
+
+    with psycopg.connect(database_url) as conn:
+        run_sql_file(SCHEMA_PATH, conn)
+        print("Database initialized successfully")
+
 
 if __name__ == "__main__":
     main()
