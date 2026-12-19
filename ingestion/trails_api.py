@@ -6,36 +6,60 @@ import requests_cache
 from retry_requests import retry
 import datetime as dt
 
+import time
+
+OVERPASS_ENDPOINTS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+]
+
+
 def api_call():
     """
-    Query OpenStreetMap (Overpass API) for trail segments (ways) and peaks (nodes)
-    within a fixed bounding box. Returns the raw JSON payload from Overpass.
+    Query OpenStreetMap (Overpass API) for named, foot-accessible trail segments (ways)
+    within a fixed bounding box. Falls back across multiple Overpass mirrors on 429/5xx.
 
     Notes:
       - The bounding box is [south, west, north, east] (lat/lon degrees).
-      - We fetch:
-          * ways tagged "highway" with values path|footway
-          * nodes tagged natural=peak
+      - Filtering by ["name"]["foot"="yes"] server-side dramatically reduces payload size
+        and avoids rate limits / timeouts.
       - 'out geom;' requests geometry for ways (list of lat/lon points).
     """
-    # build Overpass QL query for both trails and peaks
     south, west, north, east = 50.616, -117.622, 51.860, -114.629
     bbox_str = f"{south},{west},{north},{east}"
 
     query = f"""
     [out:json][timeout:60];
     (
-        way["highway"~"path|footway"]({bbox_str});
-        node["natural"="peak"]({bbox_str});
+        way["highway"~"path|footway"]["name"]["foot"="yes"]({bbox_str});
     );
     out geom;
     """
-    # POST to an Overpass instance (kumi mirror). Raises if HTTP error.
-    resp = requests.post("https://overpass.kumi.systems/api/interpreter", data=query, timeout=90)
-    resp.raise_for_status()
-    data = resp.json()
+    headers = {"User-Agent": "Outdoor-Geareview/0.1 (hiking trail ingestion)"}
+    last_error = None
 
-    return data
+    for endpoint in OVERPASS_ENDPOINTS:
+        try:
+            print(f"Querying Overpass endpoint: {endpoint}")
+            resp = requests.post(
+                endpoint, data={"data": query}, headers=headers, timeout=90
+            )
+            if resp.status_code in (429, 502, 503, 504):
+                print(f"Endpoint returned {resp.status_code}, trying next mirror...")
+                last_error = requests.HTTPError(
+                    f"{resp.status_code} from {endpoint}", response=resp
+                )
+                time.sleep(2)
+                continue
+            resp.raise_for_status()
+            return resp.json()
+        except requests.RequestException as e:
+            print(f"Request failed for {endpoint}: {e}")
+            last_error = e
+            time.sleep(2)
+
+    raise RuntimeError(f"All Overpass API endpoints failed. Last error: {last_error}")
 
 def get_weather_for_coordinate(lat, lon, date=None):
     """
