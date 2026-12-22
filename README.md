@@ -54,3 +54,19 @@ python data/data_import.py --trails-only
 # Or run gear reviews only
 python data/data_import.py --gear-only
 ```
+
+### 5. Agent Tool Layer (`tools/`)
+Reusable, JSON-serializable tool functions for querying trails, live forecasts, and cited Reddit gear reviews:
+- `tools.trails.search_trails`, `tools.trails.get_trail_by_name`, `tools.trails.get_live_weather`
+- `tools.gear.search_gear_reviews`, `tools.gear.list_available_gear_filters`
+
+Run unit tests:
+```bash
+python -m unittest discover -s tests
+```
+
+Quick live test against your Supabase database:
+```bash
+python -c "from tools import search_trails; print(search_trails(limit=3))"
+```
+
